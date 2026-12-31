@@ -18,7 +18,7 @@ pnpm install --frozen-lockfile
 bash scripts/build-community-macos.sh
 ```
 
-The app is in `src-tauri/target/release/bundle/macos/Voicetypr Community.app`.
+The script builds in `src-tauri/target/release/bundle/macos/` and copies the verified app to `/Applications/Voicetypr Community.app`. Quit the app before updating.
 Its separate identifier keeps automatic production updates off. Keep that
 identifier stable when rebuilding. The app is signed locally for testing.
 
