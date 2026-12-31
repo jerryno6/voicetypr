@@ -98,6 +98,10 @@ pub(crate) fn try_window_allows(
 }
 
 pub(crate) async fn try_allowance(app: &AppHandle) -> TryAllowance {
+    // Community build for personal use — skip the onboarding trial counter.
+    if cfg!(feature = "community") {
+        return TryAllowance::Access;
+    }
     crate::license::trial_clock::observe(app);
     let cache = app.state::<crate::AppState>().license_cache.clone();
     let has_access = crate::license::recording_readiness::wait_for_recording_license(&cache).await

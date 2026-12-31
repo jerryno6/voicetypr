@@ -371,7 +371,8 @@ pub(super) async fn snapshot(
         mode: crate::RecordingMode::from_setting(&text("recording_mode", "toggle")),
         has_history,
         pre_polish_copy_generation: crate::insertion::swap_back::copy_fallback_generation(),
-        updates: !crate::commands::distribution::is_store_install(),
+        // Community build for personal use — updates come from source.
+        updates: !cfg!(feature = "community") && !crate::commands::distribution::is_store_install(),
     };
     Ok(snapshot)
 }

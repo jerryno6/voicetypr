@@ -82,7 +82,8 @@ pub(crate) fn build_app_menu(
         app,
         HELP_CHECK_UPDATES_ID,
         "Check for Updates…",
-        true,
+        // Community build for personal use — updates come from source.
+        !cfg!(feature = "community"),
         None::<&str>,
     )?;
     let report_problem = MenuItem::with_id(

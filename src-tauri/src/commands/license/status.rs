@@ -36,8 +36,27 @@ pub(super) async fn open_for_check<R: tauri::Runtime>(
     opened
 }
 
+/// Community build for personal use — local access without a trial or paid key.
+pub(super) fn community_status() -> Option<LicenseStatus> {
+    cfg!(feature = "community").then(|| LicenseStatus {
+        status: LicenseState::Licensed,
+        license_type: Some("community".to_owned()),
+        trial_days_left: None,
+        expires_at: None,
+        verification_state: None,
+        verification_expires_at: None,
+    })
+}
+
 #[tauri::command]
 pub async fn check_license_status(app: AppHandle) -> Result<LicenseStatus, String> {
+    // Community build for personal use — keep access in memory only.
+    if let Some(status) = community_status() {
+        *app.state::<AppState>().license_cache.write().await =
+            RuntimeLicenseCache::Ready(CachedLicense::new(status.clone()));
+        crate::menu::runtime::refresh(&app);
+        return Ok(status);
+    }
     let validation_lock = app.state::<AppState>().license_validation_lock.clone();
     let _validation_guard = validation_lock.lock().await;
     let cache = &open_for_check(&app).await?;
@@ -61,6 +80,10 @@ const FOLLOW_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
 /// app admits recordings the way the file now says, and send the window that
 /// result (none when the check failed) rather than have it check again.
 pub(crate) fn follow_other_processes(app: AppHandle) {
+    // Community build for personal use — no shared license file to monitor.
+    if cfg!(feature = "community") {
+        return;
+    }
     crate::simple_cache::follow(&app);
     tauri::async_runtime::spawn(async move {
         loop {

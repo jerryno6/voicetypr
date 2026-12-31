@@ -18,6 +18,10 @@ use tauri::{AppHandle, Manager, State};
 
 /// The app's one session manager, created on first use.
 pub(crate) fn manager(app: &AppHandle) -> Result<State<'_, AccountSessionManager>, AccountError> {
+    // Community build for personal use — do not load account credentials.
+    if cfg!(feature = "community") {
+        return Err(AccountError::BlockedByPolicy);
+    }
     if app.try_state::<AccountSessionManager>().is_none() {
         // A second `manage` of the same type is ignored, so there is one lock.
         let expired = app.clone();
@@ -36,7 +40,8 @@ pub(crate) fn manager(app: &AppHandle) -> Result<State<'_, AccountSessionManager
 
 /// Sign-in and sync send account data off this computer.
 pub(crate) fn ensure_allowed() -> Result<(), AccountError> {
-    if crate::enterprise_policy::current().blocks_sync() {
+    // Community build for personal use — disable sign-in and account sync.
+    if cfg!(feature = "community") || crate::enterprise_policy::current().blocks_sync() {
         return Err(AccountError::BlockedByPolicy);
     }
     Ok(())

@@ -521,3 +521,28 @@ fn local_only_keeps_the_saved_paid_grace_without_counting_a_failure() {
     );
     assert_eq!(consecutive_validation_failures(&cache), 0);
 }
+
+// Community build for personal use — verify desktop and CLI access.
+#[test]
+fn community_access_is_opt_in_and_has_no_trial_or_online_deadline() {
+    let access = status::community_status();
+    if !cfg!(feature = "community") {
+        assert!(access.is_none());
+        return;
+    }
+    let access = access.unwrap();
+    assert_eq!(access.license_type.as_deref(), Some("community"));
+    assert!(access.trial_days_left.is_none());
+    assert!(access.expires_at.is_none());
+    assert!(access.verification_state.is_none());
+    assert!(access.verification_expires_at.is_none());
+    let check = Ok(access);
+    let cache = RuntimeLicenseCache::from_check(&check);
+    assert_eq!(
+        crate::commands::audio::recording_license_state(&cache),
+        crate::commands::audio::RecordingLicenseState::Ready
+    );
+    assert_eq!(crate::cli::cli_license_decision(&check), Ok(()));
+    assert!(crate::account::ensure_allowed().is_err());
+    assert!(tauri::async_runtime::block_on(open_purchase_page()).is_err());
+}

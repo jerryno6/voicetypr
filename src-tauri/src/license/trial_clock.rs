@@ -108,7 +108,10 @@ fn rebase_to<R: Runtime>(app: &AppHandle<R>, deadline: i64, days_left: i32) {
 /// the saved time and now in one change, so no process writes an earlier time
 /// over a later one another process saved.
 pub(crate) fn observe<R: Runtime>(app: &AppHandle<R>) {
-    crate::secure_store::off_the_runtime(|| observe_at(app, Utc::now().timestamp()));
+    // Community build for personal use — skip trial clock storage.
+    if !cfg!(feature = "community") {
+        crate::secure_store::off_the_runtime(|| observe_at(app, Utc::now().timestamp()));
+    }
 }
 
 pub(crate) fn observe_at<R: Runtime>(app: &AppHandle<R>, now: i64) {

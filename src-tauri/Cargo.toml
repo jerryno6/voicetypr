@@ -23,6 +23,8 @@ doctest = false
 [features]
 default = []
 measure-build = []
+# Community build for personal use. Off by default.
+community = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

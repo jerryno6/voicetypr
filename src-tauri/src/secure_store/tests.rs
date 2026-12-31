@@ -258,23 +258,24 @@ fn second_process() {
             let saved: i64 = std::env::var(CHILD_CLOCK).unwrap().parse().unwrap();
             crate::license::trial_clock::observe_at(app.handle(), saved);
         }
+        // Community build for personal use — exercise storage directly even when trial tracking is off.
         "clock-recovers" => {
             let path = dir.join(SECURE_STORE_FILE);
             let aside = dir.join("aside");
             fs::rename(&path, &aside).unwrap();
             fs::create_dir(&path).unwrap();
-            crate::license::trial_clock::observe(app.handle());
+            crate::license::trial_clock::observe_at(app.handle(), chrono::Utc::now().timestamp());
             assert!(crate::license::trial_clock::is_untrusted());
             fs::remove_dir(&path).unwrap();
             fs::rename(&aside, &path).unwrap();
-            crate::license::trial_clock::observe(app.handle());
+            crate::license::trial_clock::observe_at(app.handle(), chrono::Utc::now().timestamp());
             assert!(!crate::license::trial_clock::is_untrusted());
         }
         "clock-damaged" => {
-            crate::license::trial_clock::observe(app.handle());
+            crate::license::trial_clock::observe_at(app.handle(), chrono::Utc::now().timestamp());
             assert!(crate::license::trial_clock::is_untrusted());
             secure_delete(app.handle(), "trial_clock_latest").unwrap();
-            crate::license::trial_clock::observe(app.handle());
+            crate::license::trial_clock::observe_at(app.handle(), chrono::Utc::now().timestamp());
             assert!(crate::license::trial_clock::is_untrusted());
         }
         "held" => {

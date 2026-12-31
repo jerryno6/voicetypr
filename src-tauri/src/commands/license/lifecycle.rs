@@ -18,9 +18,19 @@ use crate::AppState;
 use chrono::Utc;
 use tauri::{AppHandle, Manager};
 
+// Community build for personal use — keep paid services disabled at the IPC boundary.
+fn require_commercial_build() -> Result<(), String> {
+    if cfg!(feature = "community") {
+        return Err("License management is unavailable in Voicetypr Community".into());
+    }
+    Ok(())
+}
+
 /// Restore a license from keychain and validate it
 #[tauri::command]
 pub async fn restore_license(app: AppHandle) -> Result<LicenseStatus, String> {
+    // Community build for personal use
+    require_commercial_build()?;
     log::info!("Attempting to restore license");
     let validation_lock = app.state::<AppState>().license_validation_lock.clone();
     let _validation_guard = validation_lock.lock().await;
@@ -104,6 +114,8 @@ pub async fn activate_license(
     license_key: String,
     app: AppHandle,
 ) -> Result<LicenseStatus, String> {
+    // Community build for personal use
+    require_commercial_build()?;
     log::info!("Activating license");
 
     // Validate license key format (basic validation)
@@ -208,6 +220,8 @@ pub(super) async fn activate_license_internal(
 /// Deactivate the current license
 #[tauri::command]
 pub async fn deactivate_license(app: AppHandle) -> Result<(), String> {
+    // Community build for personal use
+    require_commercial_build()?;
     log::info!("Deactivating license");
     let validation_lock = app.state::<AppState>().license_validation_lock.clone();
     let _validation_guard = validation_lock.lock().await;
@@ -282,6 +296,8 @@ pub async fn deactivate_license(app: AppHandle) -> Result<(), String> {
 /// Open the purchase page in the default browser
 #[tauri::command]
 pub async fn open_purchase_page() -> Result<(), String> {
+    // Community build for personal use
+    require_commercial_build()?;
     log::info!("Opening purchase page");
 
     #[cfg(target_os = "macos")]
@@ -317,6 +333,10 @@ pub async fn open_purchase_page() -> Result<(), String> {
 
 #[tauri::command]
 pub async fn revalidate_license(app: AppHandle) -> Result<LicenseStatus, String> {
+    // Community build for personal use — reuse the in-memory status.
+    if cfg!(feature = "community") {
+        return super::status::check_license_status(app).await;
+    }
     let validation_lock = app.state::<AppState>().license_validation_lock.clone();
     let _validation_guard = validation_lock.lock().await;
     bump_license_generation(&app.state::<AppState>());
@@ -335,6 +355,8 @@ pub async fn start_trial(
     email: String,
     notice_version: String,
 ) -> Result<LicenseStatus, String> {
+    // Community build for personal use
+    require_commercial_build()?;
     let validation_lock = app.state::<AppState>().license_validation_lock.clone();
     let _validation_guard = validation_lock.lock().await;
     let cache = &LicenseCache::open(&app).await?;
@@ -364,6 +386,8 @@ pub(crate) async fn sync_started_trial(
     is_expired: bool,
     expires_at: Option<&str>,
 ) -> Result<LicenseStatus, String> {
+    // Community build for personal use
+    require_commercial_build()?;
     let validation_lock = app.state::<AppState>().license_validation_lock.clone();
     let _validation_guard = validation_lock.lock().await;
     let cache = &LicenseCache::open(app).await?;
@@ -404,6 +428,10 @@ async fn refresh_after_trial_start(
 /// Invalidate cached license status when license state changes
 #[tauri::command]
 pub async fn invalidate_license_cache(app: AppHandle) -> Result<(), String> {
+    // Community build for personal use — no persisted license cache.
+    if cfg!(feature = "community") {
+        return Ok(());
+    }
     let validation_lock = app.state::<AppState>().license_validation_lock.clone();
     let _validation_guard = validation_lock.lock().await;
     bump_license_generation(&app.state::<AppState>());

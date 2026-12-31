@@ -56,10 +56,15 @@ pub(crate) fn validate(
     identifier: &str,
     base: &Path,
 ) -> Result<Option<PathBuf>, &'static str> {
-    if !matches!(
-        identifier,
-        "com.ideaplexa.voicetypr" | "com.ideaplexa.voicetypr.dev"
-    ) || !path.is_absolute()
+    // Community build for personal use — allow only the exact additional bundle ID.
+    let community =
+        cfg!(feature = "community") && identifier == "io.github.jerryno6.voicetypr.community";
+    if !(community
+        || matches!(
+            identifier,
+            "com.ideaplexa.voicetypr" | "com.ideaplexa.voicetypr.dev"
+        ))
+        || !path.is_absolute()
         || !base.is_absolute()
         || path
             .components()
@@ -233,6 +238,18 @@ pub(crate) fn remove_contents_except(
 mod tests {
     use super::*;
     const ID: &str = "com.ideaplexa.voicetypr.dev";
+
+    // Community build for personal use — keep other builds and siblings isolated.
+    #[test]
+    fn community_reset_scope() {
+        let base = tempfile::tempdir().unwrap();
+        let id = "io.github.jerryno6.voicetypr.community";
+        assert_eq!(
+            validate(&base.path().join(id), id, base.path()).is_ok(),
+            cfg!(feature = "community")
+        );
+        assert!(validate(&base.path().join(ID), id, base.path()).is_err());
+    }
 
     #[test]
     fn clearing_contents_keeps_only_the_named_live_child() {
