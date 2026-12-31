@@ -31,3 +31,26 @@ Search for `Community build for personal use` with `git grep`. Keep these hooks 
 - The UI keeps permissions and model selection, then goes straight to completion. Check the sidebar, settings, macOS Help menu and tray after upstream UI changes.
 - Run `pnpm exec vitest run src/components/Community.test.tsx` and, in src-tauri, `cargo test --lib --features community community_` and `cargo test --lib commands::license::`.
 - Launch the rebuilt app. Check that local dictation works after relaunch with the network disconnected and a model already installed. Confirm the shortcut pastes into TextEdit.
+
+## Community build for personal use on GitHub
+
+The fork keeps main as a manual upstream mirror. Superseding the local merge
+instructions above, sync main only when requested, then merge origin/main into
+develop. Review the Community hooks and test locally. Never merge Community
+changes into main. Open a develop → community PR and use a merge commit to
+preserve ancestry. The default community branch requires a PR and zero approvals.
+Keep upstream CI, Claude, Release, Update Beta Channel and Windows measure build
+disabled in the fork. Check for new triggers after upstream updates.
+
+Community Release runs after a PR merges into community or via Run workflow
+on community. No scheduled runs. PR merges publish a public preview tied to
+the first 12 characters of the commit SHA. If a platform fails, successful
+installers can still publish. Retry the failed job at the same revision or
+dispatch one platform on the same community commit with overwrite enabled.
+Each preview installer has a SHA-256 sidecar. Set publish to false for
+artifacts only. For stable publication choose all platforms and supply a new
+vX.Y.Z-community.N tag. Stable releases require all three installers.
+
+Installers are unofficial. Windows is unsigned. The macOS builds are signed
+ad hoc and are not notarized. Test microphone, shortcuts, paste, GPU inference
+and installation alongside the official app on real hardware before promotion.

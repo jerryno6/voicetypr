@@ -1,0 +1,132 @@
+# Community build for personal use. No push trigger or schedule.
+name: Community Release
+on:
+  pull_request:
+    branches: [community]
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      platform:
+        type: choice
+        options: [all, windows, intel, arm64]
+        default: all
+      publish:
+        description: Publish to GitHub Releases
+        type: boolean
+        default: true
+      stable_tag:
+        description: Optional new stable tag (vX.Y.Z-community.N), all platforms only
+        type: string
+      overwrite:
+        description: Replace preview assets for the same commit
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: >-
+      github.repository == 'jerryno6/voicetypr' &&
+      github.ref == 'refs/heads/community' &&
+      (github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true)
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          PLATFORM: ${{ inputs.platform || 'all' }}
+          STABLE: ${{ inputs.stable_tag }}
+        run: |
+          if [[ -n "$STABLE" ]]; then
+            [[ "$PLATFORM" == all && "$STABLE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-community\.[0-9]+$ ]] || exit 1
+          fi
+          matrix=$(jq -cn --arg p "$PLATFORM" '{include: [
+            {os:"windows-2022",name:"windows"},
+            {os:"macos-15-intel",name:"intel"},
+            {os:"macos-15",name:"arm64"}
+          ] | map(select($p=="all" or .name==$p))}')
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.19.0'
+          package-manager-cache: false
+      - run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm exec vitest run src/components/Community.test.tsx
+
+  build:
+    needs: validate
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.validate.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/community-windows
+        if: runner.os == 'Windows'
+      - uses: ./.github/actions/community-macos
+        if: runner.os == 'macOS'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error
+          retention-days: 5
+          compression-level: 0
+
+  publish:
+    needs: [validate, build]
+    if: >-
+      !cancelled() && needs.validate.result == 'success' &&
+      (github.event_name == 'pull_request' || inputs.publish) &&
+      (needs.build.result == 'success' || (needs.build.result == 'failure' && !inputs.stable_tag))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: community-publish
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: installer-*
+          merge-multiple: true
+          path: out
+      - name: Publish verified set of installers for this source revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STABLE: ${{ inputs.stable_tag }}
+          OVERWRITE: ${{ github.event_name == 'pull_request' || inputs.overwrite }}
+        run: |
+          set -euo pipefail
+          cd out
+          shopt -s nullglob
+          files=(Voicetypr-Community-*.exe Voicetypr-Community-*.dmg)
+          (( ${#files[@]} > 0 ))
+          tag=${STABLE:-community-preview-${GITHUB_SHA:0:12}}
+          notes="Community build for personal use. Unofficial build from $GITHUB_SHA. Windows is unsigned and macOS is ad hoc signed, without notarization. Source and AGPL-3.0 license: https://github.com/$GH_REPO/tree/$GITHUB_SHA"
+          if [[ -n "$STABLE" ]]; then
+            (( ${#files[@]} == 3 ))
+            sha256sum "${files[@]}" > SHA256SUMS.txt
+            gh release create "$tag" --target "$GITHUB_SHA" --title "Voicetypr $tag" --notes "$notes" "${files[@]}" SHA256SUMS.txt
+          else
+            for file in "${files[@]}"; do sha256sum "$file" > "$file.sha256"; done
+            if gh release view "$tag" >/dev/null 2>&1; then
+              [[ "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" == "$GITHUB_SHA" ]]
+              args=()
+              if [[ "$OVERWRITE" == true ]]; then args+=(--clobber); fi
+              gh release upload "$tag" "${files[@]}" ./*.sha256 "${args[@]}"
+            else
+              gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Voicetypr Community Preview ${GITHUB_SHA:0:12}" --notes "$notes" "${files[@]}" ./*.sha256
+            fi
+          fi
