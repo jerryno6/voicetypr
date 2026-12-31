@@ -114,6 +114,9 @@ jobs:
           files=(Voicetypr-Community-*.exe Voicetypr-Community-*.dmg)
           (( ${#files[@]} > 0 ))
           tag=${STABLE:-community-preview-${GITHUB_SHA:0:12}}
+          existing=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" |
+            jq -r --arg ref "refs/tags/$tag" '.[] | select(.ref==$ref) | .object.sha')
+          [[ -z "$existing" || "$existing" == "$GITHUB_SHA" ]]
           notes="Community build for personal use. Unofficial build from $GITHUB_SHA. Windows is unsigned and macOS is ad hoc signed, without notarization. Source and AGPL-3.0 license: https://github.com/$GH_REPO/tree/$GITHUB_SHA"
           if [[ -n "$STABLE" ]]; then
             (( ${#files[@]} == 3 ))
