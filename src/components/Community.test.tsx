@@ -3,6 +3,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
+import { PromiseStep } from "@/components/onboarding/PromiseStep";
 import { LicenseStep } from "@/components/onboarding/LicenseStep";
 import { SettingsTab } from "@/components/tabs/SettingsTab";
 import { updateService } from "@/services/updateService";
@@ -48,4 +49,11 @@ it("never invokes the updater from automatic or manual checks", async () => {
   await updateService.checkForUpdatesManually();
   await updateService.checkNow();
   expect(ipc).not.toHaveBeenCalled();
+});
+
+// Community build for personal use
+it("introduces Community without promising a trial or requesting contact details", () => {
+  render(<PromiseStep busy={false} onBegin={vi.fn()} />);
+  expect(screen.getByText(/No account required/)).toBeInTheDocument();
+  expect(screen.queryByText(/7 days|trial|email/i)).not.toBeInTheDocument();
 });

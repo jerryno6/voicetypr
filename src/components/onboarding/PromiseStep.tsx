@@ -1,3 +1,4 @@
+import { isCommunity } from "@/lib/community"; // Community build for personal use
 import appIcon from "../../../src-tauri/icons/128x128@2x.png";
 import { ArrowRight, Mic } from "lucide-react";
 import { PrimaryButton, machine } from "@/components/onboarding/Frame";
@@ -46,7 +47,10 @@ export function PromiseStep({ busy, onBegin }: { busy: boolean; onBegin: () => v
           <ArrowRight aria-hidden="true" className="size-[15px]" />
         </PrimaryButton>
         <div className="flex flex-col items-center gap-1.5 text-center text-sm text-muted-foreground">
-          <p>Free for 7 days, no card. We ask for your name and email at the end.</p>
+          {/* Community build for personal use */}
+          <p>{isCommunity
+            ? "Voicetypr Community · Personal use · No account required"
+            : "Free for 7 days, no card. We ask for your name and email at the end."}</p>
           <p className="text-balance">
             Takes about three minutes, plus the download if you transcribe on this {machine} (500 MB to 1.6 GB). The cleanup shown is optional.
           </p>
