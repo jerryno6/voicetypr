@@ -1,0 +1,79 @@
+# Community build for personal use. Keep the upstream Windows workflow untouched.
+name: Build Voicetypr Community for Windows
+description: Build and smoke-test the x64 NSIS installer on windows-2022
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/ggml-cpu-baseline
+    - uses: actions/setup-node@v5
+      with:
+        node-version: '22.19.0'
+        package-manager-cache: false
+    - uses: dtolnay/rust-toolchain@8cab4547655b62d0ed0d7dbbfdf65b310593c75c # 1.92.0
+
+    - name: Prepare short MSBuild paths and install dependencies
+      shell: pwsh
+      run: |
+        $build = [IO.Path]::GetFullPath((Join-Path $env:GITHUB_WORKSPACE '..\b')).Replace('\', '/')
+        $vulkan = [IO.Path]::GetPathRoot($env:GITHUB_WORKSPACE).Replace('\', '/') + 'v'
+        New-Item -ItemType Directory -Force -Path "$build/app", $vulkan | Out-Null
+        "CARGO_TARGET_DIR=$build/app" >> $env:GITHUB_ENV
+        "LOCAL_POLISH_SCRATCH=$build/local-polish" >> $env:GITHUB_ENV
+        "VOICETYPR_VULKAN_TARGET_DIR=$vulkan" >> $env:GITHUB_ENV
+        corepack enable
+        corepack prepare pnpm@10.13.1 --activate
+        pnpm install --frozen-lockfile
+
+    - uses: ./.github/actions/local-polish
+    - uses: ./.github/actions/whisper-vulkan
+      env:
+        VULKAN_RUNTIME_VERSION: '1.4.328.1'
+
+    - name: Stage Visual C++ and ONNX runtimes
+      shell: pwsh
+      run: |
+        pwsh scripts/stage-windows-vc-runtime.ps1 -OutDir src-tauri/windows/resources/vcredist
+        if ($LASTEXITCODE -ne 0) { throw 'VC runtime staging failed.' }
+        node scripts/stage-windows-ort.cjs
+
+    - name: Build the Community installer
+      shell: pwsh
+      env:
+        VITE_COMMUNITY: '1'
+        VOICETYPR_REQUIRE_VULKAN_SIDECAR: '1'
+      run: |
+        Remove-Item Env:POSTHOG_PROJECT_TOKEN -ErrorAction SilentlyContinue
+        $env:RUSTFLAGS = "$env:RUSTFLAGS -C target-feature=+crt-static -C link-arg=/PDBALTPATH:%_PDB%".Trim()
+        $env:VOICETYPR_MAIN_MAP = "$env:CARGO_TARGET_DIR/voicetypr.map"
+
+        # Give the CLI PATH restore marker its own key across reinstalls.
+        $hooks = Get-Content -Raw src-tauri/windows/installer-hooks.nsh
+        $key = 'Software\Voicetypr\CliPath'
+        if (!$hooks.Contains($key)) { throw 'Review upstream CLI PATH marker changes.' }
+        $hooks.Replace($key, 'Software\Voicetypr Community\CliPath') |
+          Set-Content src-tauri/windows/community-hooks.nsh -Encoding utf8
+        $config = Join-Path $env:RUNNER_TEMP 'tauri-community.json'
+        @{
+          productName = 'Voicetypr Community'
+          identifier = 'io.github.jerryno6.voicetypr.community'
+          bundle = @{
+            publisher = 'jerryno6'
+            windows = @{ nsis = @{ installerHooks = './windows/community-hooks.nsh' } }
+          }
+        } | ConvertTo-Json -Depth 8 | Set-Content $config -Encoding utf8
+        pnpm tauri build --features community --bundles nsis --ci --config src-tauri/tauri.windows.conf.json --config src-tauri/tauri.windows.local-polish.conf.json --config $config
+
+    - name: Check the CPU binary and installer lifecycle
+      shell: pwsh
+      run: |
+        $exe = "$env:CARGO_TARGET_DIR/release/voicetypr.exe"
+        & ./src-tauri/windows/assert-no-vulkan-import.ps1 -ExePath $exe
+        if ($LASTEXITCODE -ne 0) { throw 'Vulkan import check failed.' }
+        & ./src-tauri/windows/assert-no-onnxruntime-import.ps1 -ExePath $exe -MapPath "$env:CARGO_TARGET_DIR/voicetypr.map"
+        & ./src-tauri/windows/assert-stack-reserve.ps1 -ExePath $exe
+        $files = @(Get-ChildItem "$env:CARGO_TARGET_DIR/release/bundle/nsis/*.exe")
+        if ($files.Count -ne 1) { throw 'Expected exactly one NSIS installer.' }
+        pwsh -NoProfile -File ./scripts/check-windows-install.ps1 -Installer $files[0].FullName -RequireLocalPolish
+        if ($LASTEXITCODE -ne 0) { throw 'Windows install check failed.' }
+        New-Item -ItemType Directory -Force out | Out-Null
+        Copy-Item -LiteralPath $files[0].FullName -Destination out/Voicetypr-Community-Windows-x64-Setup.exe

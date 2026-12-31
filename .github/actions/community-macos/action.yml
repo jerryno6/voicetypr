@@ -1,0 +1,92 @@
+# Community build for personal use. Run on a native Apple Silicon or Intel Mac.
+name: Community macOS installer
+description: Build and verify an ad hoc signed Voicetypr Community app and disk image.
+runs:
+  using: composite
+  steps:
+    - if: runner.arch == 'X64'
+      uses: ./.github/actions/ggml-cpu-baseline
+
+    - name: Select Swift 6 and link the Xcode compiler runtime
+      shell: bash
+      run: |
+        xcode=$(find /Applications -maxdepth 1 \( -type d -o -type l \) \
+          \( -name 'Xcode_1[6-9]*.app' -o -name 'Xcode_[2-9][0-9]*.app' \) | sort -V | tail -1)
+        test -n "$xcode"
+        sudo xcode-select -s "$xcode"
+        swift --version
+        runtime=$(find "$(xcrun clang -print-resource-dir)" -name libclang_rt.osx.a | tail -1)
+        if [[ -n "$runtime" ]]; then
+          echo "RUSTFLAGS=--cfg voicetypr_vad_cpu_only_v1 --cfg voicetypr_whisper_eager_v1 -C link-arg=$runtime" >> "$GITHUB_ENV"
+        fi
+
+    - uses: actions/setup-node@v5
+      with:
+        node-version: '22.19.0'
+        package-manager-cache: false
+
+    - uses: dtolnay/rust-toolchain@8cab4547655b62d0ed0d7dbbfdf65b310593c75c # 1.92.0
+
+    - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
+      with:
+        key: community-macos-${{ runner.arch }}
+        env-vars: GGML CMAKE
+        workspaces: src-tauri
+
+    - name: Install pinned frontend dependencies
+      shell: bash
+      run: |
+        corepack enable
+        pnpm install --frozen-lockfile
+
+    - name: Build Local Polish for Apple Silicon
+      if: runner.arch == 'ARM64'
+      uses: ./.github/actions/local-polish
+
+    - name: Build Nano Metal worker for Apple Silicon
+      if: runner.arch == 'ARM64'
+      shell: bash
+      run: bash tools/cohere-speech-runtime/build.sh
+
+    - name: Package the Community app
+      shell: bash
+      env:
+        VITE_COMMUNITY: '1'
+      run: |
+        unset POSTHOG_PROJECT_TOKEN
+        config=(--config src-tauri/tauri.macos.conf.json)
+        if [[ $(uname -m) == arm64 ]]; then
+          config+=(--config src-tauri/tauri.macos.local-polish.conf.json)
+          export LOCAL_POLISH_ENTITLEMENTS="$GITHUB_WORKSPACE/sidecar/local-polish/entitlements.plist"
+          export COHERE_WORKER_ENTITLEMENTS="$LOCAL_POLISH_ENTITLEMENTS"
+          export PATH="$GITHUB_WORKSPACE/scripts/macos-codesign-shim:$PATH"
+        fi
+        config+=(--config '{"productName":"Voicetypr Community","identifier":"io.github.jerryno6.voicetypr.community","bundle":{"publisher":"Voicetypr Community","macOS":{"signingIdentity":"-"}}}')
+        pnpm tauri build --features community --ci --bundles app,dmg "${config[@]}"
+
+    - name: Verify app identity, signatures and architecture
+      shell: bash
+      run: |
+        bundle=src-tauri/target/release/bundle
+        app="$bundle/macos/Voicetypr Community.app"
+        codesign --verify --deep --strict "$app"
+        [[ $(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist") == io.github.jerryno6.voicetypr.community ]]
+        binaries=(voicetypr parakeet-sidecar)
+        case $(uname -m) in
+          arm64)
+            arch=ARM64
+            binaries+=(local-polish-sidecar cohere-worker)
+            ;;
+          x86_64)
+            arch=Intel
+            bash scripts/check-cpu-baseline.sh "$app/Contents/MacOS/voicetypr"
+            ;;
+          *) exit 1 ;;
+        esac
+        for bin in "${binaries[@]}"; do
+          [[ $(lipo -archs "$app/Contents/MacOS/$bin") == "$(uname -m)" ]]
+        done
+        mkdir -p out
+        dest="out/Voicetypr-Community-macOS-$arch.dmg"
+        mv "$bundle"/dmg/*.dmg "$dest"
+        hdiutil verify "$dest"
