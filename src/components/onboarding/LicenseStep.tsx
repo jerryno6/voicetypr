@@ -1,3 +1,4 @@
+import { isCommunity } from "@/lib/community"; // Community build for personal use
 import { DoneConsent, DoneStep } from "@/components/onboarding/DoneStep";
 import { KeyStep } from "@/components/onboarding/KeyStep";
 import { CheckFailedStep, TrialEndedStep } from "@/components/onboarding/LicenceStates";
@@ -71,6 +72,23 @@ export function LicenseStep({
     if (onBuy) onBuy();
     else void openExternalLink("https://voicetypr.com/#pricing");
   };
+
+  // Community build for personal use
+  if (isCommunity) {
+    return (
+      <DoneStep
+        title="You’re Ready"
+        line="Welcome to Voicetypr Community."
+        caps={caps}
+        holdToTalk={holdToTalk}
+        saving={saving}
+        onFinish={onFinish}
+        onSeeCapabilities={onOpenGuide}
+        notice={notice}
+        summary={summary}
+      />
+    );
+  }
 
   if (licenseCheckFailed && !hasAccess) {
     return (

@@ -1,3 +1,4 @@
+import { isCommunity } from "@/lib/community"; // Community build for personal use
 import { getVersion } from "@tauri-apps/api/app";
 import { Download, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -45,6 +46,16 @@ export function SidebarStatusBar({
       .catch(() => setVersion("—"));
     return () => window.clearTimeout(timer.current);
   }, []);
+
+  // Community build for personal use
+  if (isCommunity) {
+    return collapsed ? null : (
+      <div className="flex items-center justify-between px-1.5 pt-1.5 text-xs text-muted-foreground">
+        <span>Community</span>
+        <span className="font-mono">{version}</span>
+      </div>
+    );
+  }
 
   const check = async () => {
     const next = await checkNow();

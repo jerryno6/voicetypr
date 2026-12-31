@@ -1,3 +1,4 @@
+import { isCommunity } from "@/lib/community"; // Community build for personal use
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Button } from "@/components/settings/SettingsButton";
@@ -39,7 +40,8 @@ type SettingsPaneEntry = {
   group: SettingsPaneGroup;
 };
 
-export const settingsPanes = [
+// Community build for personal use
+const allPanes = [
   { id: "general", label: "General", icon: Settings2, group: "main" },
   { id: "shortcuts", label: "App shortcuts", icon: Keyboard, group: "main" },
   { id: "storage", label: "Privacy & storage", icon: HardDrive, group: "main" },
@@ -48,6 +50,9 @@ export const settingsPanes = [
   { id: "advanced", label: "Troubleshooting", icon: Wrench, group: "Advanced" },
   { id: "license", label: "License & account", icon: BadgeCheck, group: "Account" },
 ] as const satisfies readonly SettingsPaneEntry[];
+
+// Community build for personal use
+export const settingsPanes = allPanes.filter(({ id }) => !isCommunity || id !== "license");
 
 const settingsPaneGroupOrder: readonly SettingsPaneGroup[] = ["main", "Advanced", "Account"];
 
@@ -59,7 +64,8 @@ export const groupedSettingsPanes = settingsPaneGroupOrder
   .filter(({ panes }) => panes.length > 0);
 
 const paneDescriptions: Record<SettingsPane, string> = {
-  general: "Appearance, startup, updates and backup",
+  // Community build for personal use
+  general: isCommunity ? "Appearance, startup and backup" : "Appearance, startup, updates and backup",
   shortcuts: "Optional shortcuts for other actions. Your dictation shortcut is in Recording.",
   storage: "What you share, and where your history and recordings live.",
   network: isMacOS
@@ -71,7 +77,7 @@ const paneDescriptions: Record<SettingsPane, string> = {
 };
 
 export function SettingsTab({
-  pane,
+  pane: requestedPane, // Community build for personal use
   onPaneChange,
   onNavigate,
   modal = false,
@@ -81,6 +87,8 @@ export function SettingsTab({
   onPaneChange: (pane: SettingsPane) => void;
   onNavigate?: (screen: ScreenId) => void;
 }) {
+  // Community build for personal use
+  const pane = isCommunity && requestedPane === "license" ? "general" : requestedPane;
   return (
     <div className="settings-modal-layout flex h-full min-h-0">
       <nav
@@ -178,7 +186,8 @@ export function SettingsTab({
             <>
               <SettingsSection label="Privacy">
                 <LocalOnlyCard />
-                <TelemetrySection bare />
+                {/* Community build for personal use */}
+                {!isCommunity && <TelemetrySection bare />}
               </SettingsSection>
               <SettingsSection label="History">
                 <StorageCleanupCard pane />

@@ -1,3 +1,4 @@
+import { isCommunity } from "@/lib/community"; // Community build for personal use
 import { AppearanceCard } from "@/components/sections/general/AppearanceCard";
 import { AppBehaviorCard } from "@/components/sections/general/AppBehaviorCard";
 import { ProfileBackupCard } from "@/components/sections/general/ProfileBackupCard";
@@ -101,7 +102,8 @@ export function GeneralSettings({ embedded = false }: { embedded?: boolean } = {
                 }
               />
             </SettingsSection>
-            <SettingsSection label="Updates">
+            {/* Community build for personal use */}
+            {!isCommunity && <SettingsSection label="Updates">
               <AppBehaviorCard
                 pane
                 rows="updates"
@@ -113,7 +115,7 @@ export function GeneralSettings({ embedded = false }: { embedded?: boolean } = {
                 }
                 onLaunchAtStartupResolved={() => {}}
               />
-            </SettingsSection>
+            </SettingsSection>}
             <SettingsSection label="Backup">
               <ProfileBackupCard pane />
             </SettingsSection>

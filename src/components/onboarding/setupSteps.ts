@@ -1,3 +1,4 @@
+import { isCommunity } from "@/lib/community"; // Community build for personal use
 import type { Step } from "@/components/onboarding/onboardingTypes";
 
 /**
@@ -43,7 +44,8 @@ export const SETUP_STEPS: Readonly<Record<Step, StepSpec>> = {
   shortcut: { progress: 5, skip: "default-shortcut", resume: "shortcut", label: "your shortcut" },
   try: { progress: 6, skip: "pass", resume: "try", label: "your first try" },
   polish: { progress: 7, skip: "keep", resume: "polish", label: "Polish" },
-  buy: { progress: 8, resume: "buy", label: "your trial or license" },
+  // Community build for personal use
+  buy: { progress: 8, resume: "buy", label: isCommunity ? "your setup summary" : "your trial or license" },
 };
 
 export const SETUP_TOTAL = 8;

@@ -1,3 +1,4 @@
+import { isCommunity } from "@/lib/community"; // Community build for personal use
 import { message } from "@tauri-apps/plugin-dialog";
 import {
   sendNotification,
@@ -102,6 +103,8 @@ export class UpdateService {
    * touching the status.
    */
   private runCheck(background: boolean): Promise<CheckOutcome> {
+    // Community build for personal use
+    if (isCommunity) return Promise.resolve({ kind: "skipped" });
     if (this.pendingCheck) return this.pendingCheck;
     const epoch = this.channelEpoch;
     const checkEpoch = this.checkEpoch;
@@ -245,6 +248,8 @@ export class UpdateService {
 
   /** Reads and clears the one-shot just-updated version marker; null when there is none. */
   getJustUpdatedVersion(): string | null {
+    // Community build for personal use
+    if (isCommunity) return null;
     if (isStoreDistribution(this.distributionInfo)) {
       localStorage.removeItem(JUST_UPDATED_KEY);
       return null;
@@ -299,6 +304,8 @@ export class UpdateService {
 
   /** Checks on startup and schedules daily checks, when enabled. */
   async initialize(settings: AppSettings): Promise<void> {
+    // Community build for personal use
+    if (isCommunity) return;
     const generation = ++this.initializeEpoch;
     const current = () => generation === this.initializeEpoch;
     this.channel ??= settings.update_channel ?? "stable";
@@ -323,6 +330,8 @@ export class UpdateService {
 
   /** Call after onboarding. */
   async requestNotificationPermission(): Promise<boolean> {
+    // Community build for personal use
+    if (isCommunity) return false;
     if (await this.usesStoreUpdates()) {
       return false;
     }
@@ -375,6 +384,8 @@ export class UpdateService {
 
   /** Check for updates with user feedback (manual check). */
   async checkForUpdatesManually(): Promise<void> {
+    // Community build for personal use
+    if (isCommunity) return;
     if (this.isInstallBusy()) return;
     if (await this.usesStoreUpdates()) {
       toast.info("Updates are handled by Microsoft Store");
